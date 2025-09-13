@@ -16,6 +16,7 @@ type Item struct {
 type Server struct {
 	*mux.Router
 
+	// TODO: Refactor backend to store notes in an sqlite database instead of in-memory
 	notes []Item
 }
 
