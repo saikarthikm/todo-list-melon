@@ -1,11 +1,14 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+
+	_ "github.com/mattn/go-sqlite3"
 )
 
 type Item struct {
@@ -17,20 +20,22 @@ type Server struct {
 	*mux.Router
 
 	// TODO: Refactor backend to store notes in an sqlite database instead of in-memory
-	notes []Item
+	// notes []Item
+
+	db *sql.DB
 }
 
-func NewServer() *Server {
+func NewServer(db *sql.DB) *Server {
 	s := &Server{
 		Router: mux.NewRouter(),
-		notes: []Item{},
+		db:     db,
 	}
 	s.routes()
 	return s
 }
 
 func (s *Server) routes() {
-	s.HandleFunc("/note-items", s.listNoteItems()).Methods("GET")
+	s.HandleFunc("/note-items", s.listNoteItems).Methods("GET")
 	s.HandleFunc("/note-items", s.createNoteItem()).Methods("POST")
 	s.HandleFunc("/note-items/{id}", s.editNoteItem()).Methods("PUT")
 	s.HandleFunc("/note-items/{id}", s.removeNoteItem()).Methods("DELETE")
@@ -39,6 +44,7 @@ func (s *Server) routes() {
 
 func (s *Server) createNoteItem() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+// func (s *Server) createNoteItem(w http.ResponseWriter, r *http.Request) {
 		var i Item
 		if err := json.NewDecoder(r.Body).Decode(&i); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -46,7 +52,12 @@ func (s *Server) createNoteItem() http.HandlerFunc {
 		}
 
 		i.ID = uuid.New()
-		s.notes = append(s.notes, i)
+
+		_, err := s.db.Exec("INSERT INTO notes (id, content) VALUES (?, ?)", i.ID.String(), i.Content)
+		if err != nil {
+		http.Error(w, "Database insert error", http.StatusInternalServerError)
+		return
+	}
 
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(i); err != nil {
@@ -58,6 +69,7 @@ func (s *Server) createNoteItem() http.HandlerFunc {
 
 func (s *Server) editNoteItem() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+// func (s *Server) editNoteItem(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		idStr := vars["id"]
 
@@ -73,34 +85,50 @@ func (s *Server) editNoteItem() http.HandlerFunc {
 			return
 		}
 
-		for i, note := range s.notes {
-			if note.ID == id {
-				updated.ID = note.ID // Preserve the original ID
-				s.notes[i] = updated
-
-				w.Header().Set("Content-Type", "application/json")
-				if err := json.NewEncoder(w).Encode(updated); err != nil {
-					http.Error(w, err.Error(), http.StatusInternalServerError)
-					return
-				}
-				return
-			}
+		_, err = s.db.Exec("UPDATE notes SET content = ? WHERE id = ?", updated.Content, id.String())
+			if err != nil {
+				http.Error(w, "Database update error", http.StatusInternalServerError)
+			return
 		}
 
-		http.Error(w, "Note not found", http.StatusNotFound)
-	}
-}
+		updated.ID = id
 
-
-func (s *Server) listNoteItems() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(s.notes); err != nil {
+		if err := json.NewEncoder(w).Encode(updated); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 	}
+
 }
+
+func (s *Server) listNoteItems(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.Query("SELECT id, content FROM notes")
+	if err != nil {
+		http.Error(w, "Database query error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	var notes []Item
+	for rows.Next() {
+		var idStr, content string
+		if err := rows.Scan(&idStr, &content); err != nil {
+			http.Error(w, "Error reading from database", http.StatusInternalServerError)
+			return
+		}
+
+		id, _ := uuid.Parse(idStr)
+		notes = append(notes, Item{ID: id, Content: content})
+	}
+
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(notes); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+
 
 func (s *Server) removeNoteItem() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -111,12 +139,11 @@ func (s *Server) removeNoteItem() http.HandlerFunc {
 			return
 		}
 
-		for i, item := range s.notes {
-			if item.ID == id {
-				s.notes = append(s.notes[:i], s.notes[i+1:]...)
-				break
-			}
-		}
+		_, err = s.db.Exec("DELETE FROM notes WHERE id = ?", id.String())
+		if err != nil {
+		http.Error(w, "Database delete error", http.StatusInternalServerError)
+		return
+	}
 	}
 }
 
@@ -138,5 +165,3 @@ func EnableCors(next http.Handler) http.Handler {
 	})
 	
 }
-
-// Now that we're done, we attach these to a route/routes so that we handle them as per our logic...
