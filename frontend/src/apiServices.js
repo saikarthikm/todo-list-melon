@@ -47,3 +47,11 @@ export async function deleteNote(id) {
     console.error("Failed to delete note");
   }
 }
+
+export async function reorderNotes(ids) {
+  await fetch("http://localhost:8080/note-items/reorder", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+}

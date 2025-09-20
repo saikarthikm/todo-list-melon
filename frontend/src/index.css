@@ -135,4 +135,7 @@ form input {
 .note-buttons {
   display: flex;
   gap: 10px;
+  pointer-events: auto !important;
+  position: relative;
+  z-index: 999999999; /* lift buttons above any overlays */
 }

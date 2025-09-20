@@ -14,6 +14,7 @@ import (
 type Item struct {
 	ID   uuid.UUID `json:"id"`
 	Content string    `json:"content"`
+	Position int       `json:"position"`
 }
 
 type Server struct {
@@ -39,31 +40,33 @@ func (s *Server) routes() {
 	s.HandleFunc("/note-items", s.createNoteItem()).Methods("POST")
 	s.HandleFunc("/note-items/{id}", s.editNoteItem()).Methods("PUT")
 	s.HandleFunc("/note-items/{id}", s.removeNoteItem()).Methods("DELETE")
+	s.HandleFunc("/note-items/reorder", s.reorderNoteItems()).Methods("POST")
 	s.HandleFunc("/", s.helloWorld())
 }
 
 func (s *Server) createNoteItem() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-// func (s *Server) createNoteItem(w http.ResponseWriter, r *http.Request) {
 		var i Item
 		if err := json.NewDecoder(r.Body).Decode(&i); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
-			return 
+			return
 		}
 
 		i.ID = uuid.New()
 
-		_, err := s.db.Exec("INSERT INTO notes (id, content) VALUES (?, ?)", i.ID.String(), i.Content)
-		if err != nil {
-		http.Error(w, "Database insert error", http.StatusInternalServerError)
-		return
-	}
+		// Get current max position
+		var maxPos int
+		s.db.QueryRow("SELECT IFNULL(MAX(position), 0) FROM notes").Scan(&maxPos)
+		i.Position = maxPos + 1
 
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(i); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		_, err := s.db.Exec("INSERT INTO notes (id, content, position) VALUES (?, ?, ?)", i.ID.String(), i.Content, i.Position)
+		if err != nil {
+			http.Error(w, "Database insert error", http.StatusInternalServerError)
 			return
 		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(i)
 	}
 }
 
@@ -103,7 +106,7 @@ func (s *Server) editNoteItem() http.HandlerFunc {
 }
 
 func (s *Server) listNoteItems(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query("SELECT id, content FROM notes")
+	rows, err := s.db.Query("SELECT id, content, position FROM notes ORDER BY position ASC")
 	if err != nil {
 		http.Error(w, "Database query error", http.StatusInternalServerError)
 		return
@@ -113,21 +116,19 @@ func (s *Server) listNoteItems(w http.ResponseWriter, r *http.Request) {
 	var notes []Item
 	for rows.Next() {
 		var idStr, content string
-		if err := rows.Scan(&idStr, &content); err != nil {
+		var position int
+		if err := rows.Scan(&idStr, &content, &position); err != nil {
 			http.Error(w, "Error reading from database", http.StatusInternalServerError)
 			return
 		}
 
 		id, _ := uuid.Parse(idStr)
-		notes = append(notes, Item{ID: id, Content: content})
+		notes = append(notes, Item{ID: id, Content: content, Position: position})
 	}
 
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(notes); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(notes)
+}
 
 
 func (s *Server) removeNoteItem() http.HandlerFunc {
@@ -144,6 +145,40 @@ func (s *Server) removeNoteItem() http.HandlerFunc {
 		http.Error(w, "Database delete error", http.StatusInternalServerError)
 		return
 	}
+	}
+}
+
+func (s *Server) reorderNoteItems() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		tx, err := s.db.Begin()
+		if err != nil {
+			http.Error(w, "Transaction start error", http.StatusInternalServerError)
+			return
+		}
+
+		for pos, id := range body.IDs {
+			_, err := tx.Exec("UPDATE notes SET position = ? WHERE id = ?", pos, id)
+			if err != nil {
+				tx.Rollback()
+				http.Error(w, "Database update error", http.StatusInternalServerError)
+				return
+			}
+		}
+
+		if err := tx.Commit(); err != nil {
+			http.Error(w, "Transaction commit error", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }
 
