@@ -1,6 +1,6 @@
 # Setup
 
-npm i in the frontend folder, go mod tidy in the backend folder. These
+npm i in the frontend folder, go mod tidy in the backend folder.
 
 Terminal 1:
 
