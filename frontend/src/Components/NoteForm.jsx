@@ -10,7 +10,7 @@ export default function NoteForm({ setNotes }) {
         e.preventDefault();
         if (noteText.trim() === '') return;
         createNote({ content: noteText }).then(newNote => {
-            setNotes(prev => [...prev, newNote]);
+            setNotes(prev => [...(prev || []), newNote]);
             // { noteText != '' && console.log("Note added:", noteText); }
             setNoteText('');
         });

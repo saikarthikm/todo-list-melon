@@ -3,15 +3,25 @@ package main
 import (
 	"back-end/api"
 	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "github.com/lib/pq"
 )
 
 func main() {
-
-	db, err := sql.Open("sqlite3", "./notes.db")
+	USERNAME := os.Getenv("DBUSER")
+	PASS := os.Getenv("DBPASS")
+	LOCAL := os.Getenv("DBLOCAL")
+	DBNAME := os.Getenv("DBNAME")
+	connStr := fmt.Sprintf("postgresql://%s:%s@%s/%s?sslmode=disable", USERNAME, PASS, LOCAL, DBNAME)
+	if USERNAME == "" || PASS == "" || LOCAL == "" || DBNAME == "" {
+		log.Fatal("Missing DB environment variables")
+	}
+	
+	db, err := sql.Open("postgres", connStr)
 	if err != nil {
 		log.Fatal(err)
 	}

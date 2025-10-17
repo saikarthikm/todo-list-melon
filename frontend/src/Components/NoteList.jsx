@@ -82,8 +82,8 @@ export default function NoteList({ notes, setNotes }) {
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
         >
-            <SortableContext items={notes.map((n) => n.id)} strategy={verticalListSortingStrategy}>
-                {notes.map((note) => (
+            <SortableContext items={(notes || []).map((n) => n.id)} strategy={verticalListSortingStrategy}>
+                {(notes || []).map((note) => (
                     <SortableNoteItem
                         key={note.id}
                         note={note}
