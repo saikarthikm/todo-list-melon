@@ -1,16 +1,17 @@
+
 import './App.css'
 import { useEffect, useState } from 'react';
 import Logo from './Components/Logo';
 import NoteForm from './Components/NoteForm';
 import NoteList from './Components/NoteList';
-
+import { fetchNotes } from './apiServices';
 
 function App() {
 
   const [notes, setNotes] = useState([]);
+
   useEffect(() => {
-    fetch('http://localhost:8080/note-items')
-      .then((res) => res.json())
+    fetchNotes()
       .then((data) => setNotes(data))
       .catch((err) => console.error('Failed to load notes:', err));
   }, []);
@@ -22,7 +23,6 @@ function App() {
         <NoteForm setNotes={setNotes} />
         <NoteList notes={notes} setNotes={setNotes} />
       </div>
-
     </div>
   )
 }
