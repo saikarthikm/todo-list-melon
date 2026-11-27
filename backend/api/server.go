@@ -20,15 +20,15 @@ func NewServer(repo *repository.ItemRepository) *Server {
         repo:   repo,
     }
 
-    s.registerRoutes()
+    // s.registerRoutes()
     s.routes()
 
     return s
 }
 
-func (s *Server) registerRoutes() {
-	s.Router.Use(EnableCors)
-}
+// func (s *Server) registerRoutes() {
+// 	// s.Router.Use(EnableCors)
+// }
 
 func EnableCors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

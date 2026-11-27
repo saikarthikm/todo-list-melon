@@ -52,6 +52,6 @@ func main() {
 
 	log.Fatal(http.ListenAndServe(
 		":"+port,
-		srv.Router,
+		api.EnableCors(srv.Router),
 	))
 }
