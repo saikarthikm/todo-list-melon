@@ -112,6 +112,11 @@ func (s *Server) listNoteItems(w http.ResponseWriter, r *http.Request) {
         notes = append(notes, i)
     }
 
+    if err := rows.Err(); err != nil {
+        http.Error(w, "Error reading from database", http.StatusInternalServerError)
+        return
+    }
+
     w.Header().Set("Content-Type", "application/json")
     json.NewEncoder(w).Encode(notes)
 }
